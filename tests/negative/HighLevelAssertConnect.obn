@@ -1,0 +1,11 @@
+MODULE HighLevelAssertConnect;
+
+  IMPORT Sockets;
+
+  VAR address: Sockets.Address; code: INTEGER;
+
+BEGIN
+  Sockets.ParseAddress("127.0.0.1", 1, address, code);
+  ASSERT(code = 0);
+  Sockets.Connect(NIL, address)
+END HighLevelAssertConnect.

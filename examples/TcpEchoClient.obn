@@ -1,0 +1,35 @@
+MODULE TcpEchoClient;
+
+  IMPORT Sockets, Out, extArgs;
+
+  VAR host: ARRAY 256 OF CHAR; argRes: INTEGER;
+
+  PROCEDURE Run(host: ARRAY OF CHAR; port: INTEGER);
+    VAR
+      socket: Sockets.Socket;
+      address: Sockets.Address;
+      buffer: ARRAY 1024 OF CHAR;
+      code, count: INTEGER;
+  BEGIN
+    Sockets.ResolveAddress(host, port, Sockets.IPv4, address, code);
+    ASSERT(code = 0);
+    socket := Sockets.NewStream(Sockets.IPv4);
+    ASSERT(socket # NIL);
+    Sockets.Connect(socket, address);
+    Sockets.Send(socket, "Hello, sockets!", 15);
+    count := Sockets.Receive(socket, buffer);
+    ASSERT(count > 0);
+    IF count < LEN(buffer) THEN buffer[count] := 0X END;
+    Out.String("Echo: "); Out.String(buffer); Out.Ln;
+    Sockets.Close(socket)
+  END Run;
+
+BEGIN
+  IF extArgs.count > 0 THEN
+    extArgs.Get(0, host, argRes);
+    IF argRes # 0 THEN host := "127.0.0.1" END
+  ELSE
+    host := "127.0.0.1"
+  END;
+  Run(host, 7000)
+END TcpEchoClient.

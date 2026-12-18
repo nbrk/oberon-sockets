@@ -1,0 +1,135 @@
+MODULE TcpServer;
+
+  IMPORT Sockets, Files, extArgs;
+
+  VAR
+    familyArgument, portFile: ARRAY 256 OF CHAR;
+    argRes: INTEGER;
+
+  PROCEDURE IntToString(value: INTEGER; VAR text: ARRAY OF CHAR);
+    VAR digits: ARRAY 16 OF CHAR; i, n, v: INTEGER;
+  BEGIN
+    ASSERT(LEN(text) > 1);
+    IF value = 0 THEN
+      text[0] := "0"; text[1] := 0X
+    ELSE
+      v := value; n := 0;
+      WHILE v > 0 DO
+        digits[n] := CHR(ORD("0") + (v MOD 10));
+        v := v DIV 10;
+        INC(n)
+      END;
+      i := 0;
+      WHILE i < n DO
+        text[i] := digits[n - 1 - i];
+        INC(i)
+      END;
+      text[n] := 0X
+    END
+  END IntToString;
+
+  PROCEDURE WriteText(path: ARRAY OF CHAR; text: ARRAY OF CHAR);
+    VAR file: Files.File; rider: Files.Rider;
+  BEGIN
+    file := Files.New(path);
+    ASSERT(file # NIL);
+    Files.Set(rider, file, 0);
+    Files.WriteString(rider, text);
+    Files.Close(file);
+    Files.Register(file)
+  END WriteText;
+
+  PROCEDURE AddressPort(address: Sockets.Address): INTEGER;
+    VAR text: ARRAY 80 OF CHAR; code, i, colon, port: INTEGER;
+  BEGIN
+    Sockets.FormatAddress(address, text, code);
+    ASSERT(code = 0);
+    colon := -1;
+    i := 0;
+    WHILE (i < LEN(text)) & (text[i] # 0X) DO
+      IF text[i] = ":" THEN colon := i END;
+      INC(i)
+    END;
+    ASSERT(colon >= 0);
+    port := 0;
+    i := colon + 1;
+    WHILE (i < LEN(text)) & (text[i] # 0X) &
+          (text[i] >= "0") & (text[i] <= "9") DO
+      port := port * 10 + (ORD(text[i]) - ORD("0"));
+      INC(i)
+    END;
+    RETURN port
+  END AddressPort;
+
+  PROCEDURE Run(family: INTEGER);
+    VAR
+      listener, connection: Sockets.Socket;
+      bindAddress, localAddress, connectionLocal, peerAddress: Sockets.Address;
+      buffer, payload, portText: ARRAY 128 OF CHAR;
+      code, port, received, total, i: INTEGER;
+  BEGIN
+    Sockets.ParseAddress("127.0.0.1", 0, bindAddress, code);
+    IF family = Sockets.IPv6 THEN
+      Sockets.ParseAddress("::1", 0, bindAddress, code)
+    END;
+    ASSERT(code = 0);
+
+    listener := Sockets.NewStream(family);
+    IF listener = NIL THEN
+      WriteText(portFile, "UNAVAILABLE")
+    ELSE
+      Sockets.SetReuseAddress(listener);
+      Sockets.Bind(listener, bindAddress);
+      Sockets.Listen(listener, 1);
+
+      Sockets.LocalAddress(listener, localAddress);
+      port := AddressPort(localAddress);
+      ASSERT(port > 0);
+      IntToString(port, portText);
+      WriteText(portFile, portText);
+
+      connection := Sockets.Accept(listener, peerAddress);
+      ASSERT(connection # NIL);
+      ASSERT(peerAddress # NIL);
+      Sockets.LocalAddress(connection, connectionLocal);
+      ASSERT(AddressPort(connectionLocal) = port);
+      ASSERT(AddressPort(peerAddress) > 0);
+
+      total := 0;
+      WHILE total < 32 DO
+        received := Sockets.Receive(connection, buffer);
+        ASSERT(received > 0);
+        i := 0;
+        WHILE i < received DO
+          ASSERT(buffer[i] = CHR((total + i) MOD 256));
+          INC(i)
+        END;
+        INC(total, received)
+      END;
+
+      ASSERT(Sockets.Receive(connection, buffer) = 0);
+
+      i := 0;
+      WHILE i < 32 DO
+        payload[i] := CHR(i);
+        INC(i)
+      END;
+      Sockets.Send(connection, payload, 32);
+      Sockets.Shutdown(connection, Sockets.Write);
+      Sockets.Close(connection);
+      Sockets.Close(connection);
+      Sockets.Close(listener)
+    END
+  END Run;
+
+BEGIN
+  extArgs.Get(0, familyArgument, argRes);
+  ASSERT(argRes = 0);
+  extArgs.Get(1, portFile, argRes);
+  ASSERT(argRes = 0);
+  IF familyArgument[0] = "6" THEN
+    Run(Sockets.IPv6)
+  ELSE
+    Run(Sockets.IPv4)
+  END
+END TcpServer.

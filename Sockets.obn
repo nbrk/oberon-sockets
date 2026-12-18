@@ -1,0 +1,196 @@
+MODULE Sockets;
+
+  (* Blocking, resource-managed TCP/UDP wrapper around BSDSockets.
+     Create sockets with NewSocket/NewStream/NewDatagram, close them explicitly
+     with Close when finished, and expect ASSERT failures for invalid arguments
+     or failed operations. Address parsing/resolution return explicit codes. *)
+
+  IMPORT BSDSockets;
+
+  CONST
+    AnyFamily* = BSDSockets.AnyFamily;
+    IPv4* = BSDSockets.IPv4;
+    IPv6* = BSDSockets.IPv6;
+    Stream* = BSDSockets.Stream;
+    Datagram* = BSDSockets.Datagram;
+
+    Read* = BSDSockets.Read;
+    Write* = BSDSockets.Write;
+    Both* = BSDSockets.Both;
+
+    EINVAL* = BSDSockets.EINVAL;
+    ENOSPC* = BSDSockets.ENOSPC;
+
+  TYPE
+    Address* = BSDSockets.Address;
+    Socket* = BSDSockets.Socket;
+
+  PROCEDURE NewSocket*(family, socketType: INTEGER): Socket;
+    VAR socket: Socket; code: INTEGER;
+  BEGIN
+    ASSERT((family = IPv4) OR (family = IPv6));
+    ASSERT((socketType = Stream) OR (socketType = Datagram));
+    socket := BSDSockets.NewSocket(family, socketType, code);
+    IF (code # 0) OR (socket = NIL) THEN
+      socket := NIL
+    END;
+    RETURN socket
+  END NewSocket;
+
+  PROCEDURE NewStream*(family: INTEGER): Socket;
+  BEGIN
+    RETURN NewSocket(family, Stream)
+  END NewStream;
+
+  PROCEDURE NewDatagram*(family: INTEGER): Socket;
+  BEGIN
+    RETURN NewSocket(family, Datagram)
+  END NewDatagram;
+
+  PROCEDURE Bind*(socket: Socket; address: Address);
+    VAR code: INTEGER;
+  BEGIN
+    ASSERT((socket # NIL) & (address # NIL));
+    BSDSockets.Bind(socket, address, code);
+    ASSERT(code = 0)
+  END Bind;
+
+  PROCEDURE Listen*(socket: Socket; backlog: INTEGER);
+    VAR code: INTEGER;
+  BEGIN
+    ASSERT((socket # NIL) & (backlog >= 0));
+    BSDSockets.Listen(socket, backlog, code);
+    ASSERT(code = 0)
+  END Listen;
+
+  PROCEDURE Accept*(socket: Socket; VAR address: Address): Socket;
+    VAR accepted: Socket; code: INTEGER;
+  BEGIN
+    ASSERT(socket # NIL);
+    accepted := BSDSockets.Accept(socket, address, code);
+    IF (code # 0) OR (accepted = NIL) THEN
+      address := NIL;
+      accepted := NIL
+    END;
+    RETURN accepted
+  END Accept;
+
+  PROCEDURE Connect*(socket: Socket; address: Address);
+    VAR code: INTEGER;
+  BEGIN
+    ASSERT((socket # NIL) & (address # NIL));
+    BSDSockets.Connect(socket, address, code);
+    ASSERT(code = 0)
+  END Connect;
+
+  PROCEDURE Send*(socket: Socket; buffer: ARRAY OF CHAR; count: INTEGER);
+    VAR sent, offset, code, kind: INTEGER;
+  BEGIN
+    ASSERT(socket # NIL);
+    ASSERT((count >= 0) & (count <= LEN(buffer)));
+    kind := BSDSockets.SocketType(socket);
+    ASSERT((kind = Stream) OR (kind = Datagram));
+    offset := 0;
+    IF kind = Stream THEN
+      WHILE offset < count DO
+        BSDSockets.Send(socket, buffer, count - offset, offset, sent, code);
+        ASSERT(code = 0);
+        ASSERT(sent > 0);
+        INC(offset, sent)
+      END
+    ELSE
+      BSDSockets.Send(socket, buffer, count, 0, sent, code);
+      ASSERT(code = 0);
+      ASSERT(sent = count)
+    END
+  END Send;
+
+  PROCEDURE Receive*(socket: Socket; VAR buffer: ARRAY OF CHAR): INTEGER;
+    VAR received, code: INTEGER;
+  BEGIN
+    ASSERT(socket # NIL);
+    BSDSockets.Recv(socket, buffer, received, code);
+    ASSERT(code = 0);
+    RETURN received
+  END Receive;
+
+  PROCEDURE SendTo*(socket: Socket; buffer: ARRAY OF CHAR; count: INTEGER;
+                   address: Address);
+    VAR sent, code: INTEGER;
+  BEGIN
+    ASSERT(socket # NIL);
+    ASSERT(BSDSockets.SocketType(socket) = Datagram);
+    ASSERT(address # NIL);
+    ASSERT((count >= 0) & (count <= LEN(buffer)));
+    BSDSockets.SendTo(socket, buffer, count, 0, address, sent, code);
+    ASSERT(code = 0);
+    ASSERT(sent = count)
+  END SendTo;
+
+  PROCEDURE ReceiveFrom*(socket: Socket; VAR buffer: ARRAY OF CHAR;
+                        VAR address: Address): INTEGER;
+    VAR received, code: INTEGER;
+  BEGIN
+    ASSERT(socket # NIL);
+    ASSERT(BSDSockets.SocketType(socket) = Datagram);
+    address := NIL;
+    BSDSockets.RecvFrom(socket, buffer, address, received, code);
+    ASSERT(code = 0);
+    ASSERT(address # NIL);
+    RETURN received
+  END ReceiveFrom;
+
+  PROCEDURE Shutdown*(socket: Socket; how: INTEGER);
+    VAR code: INTEGER;
+  BEGIN
+    ASSERT(socket # NIL);
+    ASSERT((how = Read) OR (how = Write) OR (how = Both));
+    BSDSockets.Shutdown(socket, how, code);
+    ASSERT(code = 0)
+  END Shutdown;
+
+  PROCEDURE Close*(socket: Socket);
+    VAR code: INTEGER;
+  BEGIN
+    IF socket # NIL THEN
+      BSDSockets.Close(socket, code);
+      ASSERT(code = 0)
+    END
+  END Close;
+
+  PROCEDURE SetReuseAddress*(socket: Socket);
+    VAR code: INTEGER;
+  BEGIN
+    ASSERT(socket # NIL);
+    BSDSockets.SetReuseAddress(socket, code);
+    ASSERT(code = 0)
+  END SetReuseAddress;
+
+  PROCEDURE LocalAddress*(socket: Socket; VAR address: Address);
+    VAR code: INTEGER;
+  BEGIN
+    ASSERT(socket # NIL);
+    BSDSockets.LocalAddress(socket, address, code);
+    ASSERT(code = 0);
+    ASSERT(address # NIL)
+  END LocalAddress;
+
+  PROCEDURE ParseAddress*(host: ARRAY OF CHAR; port: INTEGER;
+                          VAR address: Address; VAR code: INTEGER);
+  BEGIN
+    BSDSockets.ParseAddress(host, port, address, code)
+  END ParseAddress;
+
+  PROCEDURE ResolveAddress*(host: ARRAY OF CHAR; port: INTEGER; family: INTEGER;
+                            VAR address: Address; VAR code: INTEGER);
+  BEGIN
+    BSDSockets.ResolveAddress(host, port, family, address, code)
+  END ResolveAddress;
+
+  PROCEDURE FormatAddress*(address: Address; VAR buffer: ARRAY OF CHAR;
+                           VAR code: INTEGER);
+  BEGIN
+    BSDSockets.FormatAddress(address, buffer, code)
+  END FormatAddress;
+
+END Sockets.

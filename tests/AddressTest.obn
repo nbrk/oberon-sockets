@@ -1,0 +1,106 @@
+MODULE AddressTest;
+
+  IMPORT Sockets, Out;
+
+  VAR failures: INTEGER;
+
+  PROCEDURE Fail(message: ARRAY OF CHAR);
+  BEGIN
+    Out.String("FAIL: "); Out.String(message); Out.Ln;
+    INC(failures)
+  END Fail;
+
+  PROCEDURE Expect(condition: BOOLEAN; message: ARRAY OF CHAR);
+  BEGIN
+    IF ~condition THEN Fail(message) END
+  END Expect;
+
+  PROCEDURE ExpectFormat(address: Sockets.Address; expected: ARRAY OF CHAR;
+                         message: ARRAY OF CHAR);
+    VAR buffer: ARRAY 80 OF CHAR; code: INTEGER;
+  BEGIN
+    Sockets.FormatAddress(address, buffer, code);
+    Expect(code = 0, message);
+    Expect(buffer = expected, message);
+    IF buffer # expected THEN
+      Out.String("  got: "); Out.String(buffer);
+      Out.String(" expected: "); Out.String(expected); Out.Ln
+    END
+  END ExpectFormat;
+
+  PROCEDURE Run;
+    VAR address: Sockets.Address; code: INTEGER;
+        short: ARRAY 5 OF CHAR;
+  BEGIN
+    Sockets.ParseAddress("127.0.0.1", 0, address, code);
+    Expect((code = 0) & (address # NIL), "parse IPv4 port 0");
+    ExpectFormat(address, "127.0.0.1:0", "format IPv4 port 0");
+
+    Sockets.ParseAddress("127.0.0.1", 65535, address, code);
+    Expect((code = 0) & (address # NIL), "parse IPv4 port 65535");
+    ExpectFormat(address, "127.0.0.1:65535", "format IPv4 port 65535");
+
+    Sockets.ParseAddress("127.0.0.1", -1, address, code);
+    Expect((code = Sockets.EINVAL) & (address = NIL), "reject negative port");
+    Sockets.ParseAddress("127.0.0.1", 65536, address, code);
+    Expect((code = Sockets.EINVAL) & (address = NIL), "reject port above 65535");
+    Sockets.ParseAddress("127.0.0.999", 80, address, code);
+    Expect((code = Sockets.EINVAL) & (address = NIL), "reject invalid IPv4");
+    Sockets.ParseAddress("::1::2", 80, address, code);
+    Expect((code = Sockets.EINVAL) & (address = NIL), "reject invalid IPv6");
+    Sockets.ParseAddress("127.0.0.1:80", 80, address, code);
+    Expect((code = Sockets.EINVAL) & (address = NIL), "reject host with port");
+    Sockets.ParseAddress("", 80, address, code);
+    Expect((code = Sockets.EINVAL) & (address = NIL), "reject empty host");
+
+    Sockets.ParseAddress("::1", 443, address, code);
+    Expect((code = 0) & (address # NIL), "parse IPv6 ::1");
+    ExpectFormat(address, "[::1]:443", "format IPv6 ::1");
+
+    Sockets.ParseAddress("2001:0db8:0000:0000:0000:0000:0000:0001", 8080, address, code);
+    Expect((code = 0) & (address # NIL), "parse full IPv6");
+    ExpectFormat(address, "[2001:db8::1]:8080", "canonical IPv6 formatting");
+
+    Sockets.ParseAddress("2001:db8::1", 80, address, code);
+    Expect(code = 0, "parse compressed IPv6");
+    Sockets.FormatAddress(address, short, code);
+    Expect(code = Sockets.ENOSPC, "small format buffer returns ENOSPC");
+
+    Sockets.ResolveAddress("localhost", 4321, Sockets.AnyFamily, address, code);
+    Expect((code = 0) & (address # NIL), "resolve localhost AnyFamily");
+
+    Sockets.ResolveAddress("localhost", 1234, Sockets.IPv4, address, code);
+    Expect((code = 0) & (address # NIL), "resolve localhost IPv4");
+    IF code = 0 THEN
+      ExpectFormat(address, "127.0.0.1:1234", "format resolved loopback")
+    END;
+
+    Sockets.ResolveAddress("localhost", 1234, Sockets.IPv6, address, code);
+    IF code = 0 THEN
+      ExpectFormat(address, "[::1]:1234", "format resolved IPv6 loopback")
+    ELSIF code # Sockets.EINVAL THEN
+      (* Systems without IPv6 loopback may report a DNS lookup failure. *)
+      Out.String("IPv6 localhost resolution unavailable: "); Out.Int(code, 0); Out.Ln
+    END;
+
+    Sockets.ResolveAddress("no-such-host.invalid", 80, Sockets.AnyFamily, address, code);
+    Expect((code # 0) & (address = NIL), "unknown hostname returns getaddrinfo error");
+
+    Sockets.ResolveAddress("localhost", 80, 12345, address, code);
+    Expect((code = Sockets.EINVAL) & (address = NIL), "resolve rejects invalid family");
+
+    Sockets.FormatAddress(NIL, short, code);
+    Expect(code = Sockets.EINVAL, "format NIL address fails")
+  END Run;
+
+BEGIN
+  failures := 0;
+  Run;
+  IF failures = 0 THEN
+    Out.String("AddressTest: OK"); Out.Ln
+  ELSE
+    Out.String("AddressTest: "); Out.Int(failures, 0);
+    Out.String(" failure(s)"); Out.Ln
+  END;
+  ASSERT(failures = 0)
+END AddressTest.

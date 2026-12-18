@@ -1,0 +1,57 @@
+MODULE UdpEcho;
+
+  IMPORT Sockets, Out, extArgs;
+
+  VAR mode: ARRAY 16 OF CHAR; modeArg: INTEGER;
+
+  PROCEDURE RunServer;
+    VAR
+      socket: Sockets.Socket;
+      bindAddress, peerAddress: Sockets.Address;
+      buffer: ARRAY 1024 OF CHAR;
+      code, count: INTEGER;
+  BEGIN
+    Sockets.ParseAddress("0.0.0.0", 7001, bindAddress, code);
+    ASSERT(code = 0);
+    socket := Sockets.NewDatagram(Sockets.IPv4);
+    ASSERT(socket # NIL);
+    Sockets.SetReuseAddress(socket);
+    Sockets.Bind(socket, bindAddress);
+    Out.String("UDP echo server listening on port 7001"); Out.Ln;
+    REPEAT
+      count := Sockets.ReceiveFrom(socket, buffer, peerAddress);
+      Sockets.SendTo(socket, buffer, count, peerAddress)
+    UNTIL FALSE
+  END RunServer;
+
+  PROCEDURE RunClient;
+    VAR
+      socket: Sockets.Socket;
+      address: Sockets.Address;
+      buffer: ARRAY 1024 OF CHAR;
+      code, count: INTEGER;
+  BEGIN
+    Sockets.ParseAddress("127.0.0.1", 7001, address, code);
+    ASSERT(code = 0);
+    socket := Sockets.NewDatagram(Sockets.IPv4);
+    ASSERT(socket # NIL);
+    Sockets.SendTo(socket, "Hello, UDP!", 11, address);
+    count := Sockets.ReceiveFrom(socket, buffer, address);
+    ASSERT(count > 0);
+    IF count < LEN(buffer) THEN buffer[count] := 0X END;
+    Out.String("Echo: "); Out.String(buffer); Out.Ln;
+    Sockets.Close(socket)
+  END RunClient;
+
+BEGIN
+  modeArg := 0;
+  mode := "c";
+  IF extArgs.count > 0 THEN
+    extArgs.Get(0, mode, modeArg)
+  END;
+  IF (modeArg = 0) & (mode[0] = "s") THEN
+    RunServer
+  ELSE
+    RunClient
+  END
+END UdpEcho.

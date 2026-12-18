@@ -1,0 +1,107 @@
+MODULE TcpClient;
+
+  IMPORT Sockets, extArgs;
+
+  VAR
+    familyArgument, portArgument: ARRAY 256 OF CHAR;
+    argRes: INTEGER;
+
+  PROCEDURE ParsePort(text: ARRAY OF CHAR): INTEGER;
+    VAR i, port: INTEGER;
+  BEGIN
+    port := 0;
+    i := 0;
+    WHILE (i < LEN(text)) & (text[i] # 0X) DO
+      ASSERT((text[i] >= "0") & (text[i] <= "9"));
+      port := port * 10 + (ORD(text[i]) - ORD("0"));
+      INC(i)
+    END;
+    RETURN port
+  END ParsePort;
+
+  PROCEDURE AddressPort(address: Sockets.Address): INTEGER;
+    VAR text: ARRAY 80 OF CHAR; code, i, colon, port: INTEGER;
+  BEGIN
+    Sockets.FormatAddress(address, text, code);
+    ASSERT(code = 0);
+    colon := -1;
+    i := 0;
+    WHILE (i < LEN(text)) & (text[i] # 0X) DO
+      IF text[i] = ":" THEN colon := i END;
+      INC(i)
+    END;
+    ASSERT(colon >= 0);
+    port := 0;
+    i := colon + 1;
+    WHILE (i < LEN(text)) & (text[i] # 0X) &
+          (text[i] >= "0") & (text[i] <= "9") DO
+      port := port * 10 + (ORD(text[i]) - ORD("0"));
+      INC(i)
+    END;
+    RETURN port
+  END AddressPort;
+
+  PROCEDURE Run(family, port: INTEGER);
+    VAR
+      socket: Sockets.Socket;
+      address, localAddress: Sockets.Address;
+      firstPart: ARRAY 5 OF CHAR;
+      secondPart: ARRAY 27 OF CHAR;
+      buffer: ARRAY 128 OF CHAR;
+      code, received, total, i: INTEGER;
+  BEGIN
+    Sockets.ParseAddress("127.0.0.1", port, address, code);
+    IF family = Sockets.IPv6 THEN
+      Sockets.ParseAddress("::1", port, address, code)
+    END;
+    ASSERT(code = 0);
+
+    socket := Sockets.NewStream(family);
+    ASSERT(socket # NIL);
+    Sockets.Connect(socket, address);
+    Sockets.LocalAddress(socket, localAddress);
+    ASSERT(AddressPort(localAddress) > 0);
+
+    i := 0;
+    WHILE i < 5 DO
+      firstPart[i] := CHR(i);
+      INC(i)
+    END;
+    i := 0;
+    WHILE i < 27 DO
+      secondPart[i] := CHR(5 + i);
+      INC(i)
+    END;
+
+    Sockets.Send(socket, firstPart, 5);
+    Sockets.Send(socket, secondPart, 27);
+    Sockets.Shutdown(socket, Sockets.Write);
+
+    total := 0;
+    WHILE total < 32 DO
+      received := Sockets.Receive(socket, buffer);
+      ASSERT(received > 0);
+      i := 0;
+      WHILE i < received DO
+        ASSERT(buffer[i] = CHR((total + i) MOD 256));
+        INC(i)
+      END;
+      INC(total, received)
+    END;
+    ASSERT(Sockets.Receive(socket, buffer) = 0);
+
+    Sockets.Close(socket);
+    Sockets.Close(socket)
+  END Run;
+
+BEGIN
+  extArgs.Get(0, familyArgument, argRes);
+  ASSERT(argRes = 0);
+  extArgs.Get(1, portArgument, argRes);
+  ASSERT(argRes = 0);
+  IF familyArgument[0] = "6" THEN
+    Run(Sockets.IPv6, ParsePort(portArgument))
+  ELSE
+    Run(Sockets.IPv4, ParsePort(portArgument))
+  END
+END TcpClient.

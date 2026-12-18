@@ -1,0 +1,40 @@
+MODULE LowLevelNegative;
+
+  IMPORT BSDSockets;
+
+  VAR code, sent, received: INTEGER; socket: BSDSockets.Socket;
+      address: BSDSockets.Address; buffer: ARRAY 8 OF CHAR;
+
+BEGIN
+  socket := BSDSockets.NewSocket(99, BSDSockets.Stream, code);
+  ASSERT((code = BSDSockets.EINVAL) & (socket = NIL));
+
+  socket := BSDSockets.NewSocket(BSDSockets.IPv4, 99, code);
+  ASSERT((code = BSDSockets.EINVAL) & (socket = NIL));
+
+  socket := BSDSockets.Accept(NIL, address, code);
+  ASSERT((socket = NIL) & (address = NIL) & (code = BSDSockets.EINVAL));
+  BSDSockets.Bind(NIL, NIL, code);
+  ASSERT(code = BSDSockets.EINVAL);
+  BSDSockets.Listen(NIL, 1, code);
+  ASSERT(code = BSDSockets.EINVAL);
+  BSDSockets.Connect(NIL, NIL, code);
+  ASSERT(code = BSDSockets.EINVAL);
+  BSDSockets.Send(NIL, buffer, 1, 0, sent, code);
+  ASSERT((sent = 0) & (code = BSDSockets.EINVAL));
+  BSDSockets.Recv(NIL, buffer, received, code);
+  ASSERT((received = 0) & (code = BSDSockets.EINVAL));
+  BSDSockets.SendTo(NIL, buffer, 1, 0, NIL, sent, code);
+  ASSERT((sent = 0) & (code = BSDSockets.EINVAL));
+  BSDSockets.RecvFrom(NIL, buffer, address, received, code);
+  ASSERT((address = NIL) & (received = 0) & (code = BSDSockets.EINVAL));
+  BSDSockets.SetReuseAddress(NIL, code);
+  ASSERT(code = BSDSockets.EINVAL);
+  BSDSockets.Shutdown(NIL, BSDSockets.Both, code);
+  ASSERT(code = BSDSockets.EINVAL);
+  BSDSockets.LocalAddress(NIL, address, code);
+  ASSERT((address = NIL) & (code = BSDSockets.EINVAL));
+  BSDSockets.Close(NIL, code);
+  ASSERT(code = 0)
+
+END LowLevelNegative.

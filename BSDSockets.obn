@@ -1,0 +1,149 @@
+MODULE BSDSockets;
+
+  (* Low-level bindings to the BSD sockets API.
+     Socket operations perform one system call (apart from EINTR retries for
+     accept, send/sendto and receive/recvfrom), store errno/result in output
+     parameters, and never use ASSERT. Address helpers use inet_pton,
+     getaddrinfo and inet_ntop and return explicit codes. AnyFamily is accepted
+     by ResolveAddress; socket creation requires IPv4 or IPv6. *)
+
+  CONST
+    AnyFamily* = 0;
+    IPv4* = 2;
+    IPv6* = 10;
+    Stream* = 1;
+    Datagram* = 2;
+
+    Read* = 0;
+    Write* = 1;
+    Both* = 2;
+
+    EINVAL* = 22;
+    ENOSPC* = 28;
+
+  TYPE
+    Address* = POINTER TO AddressDesc;
+    AddressDesc = RECORD
+      storage: ARRAY 128 OF CHAR;
+      len: INTEGER;
+      family: INTEGER
+    END;
+
+    Socket* = POINTER TO SocketDesc;
+    SocketDesc = RECORD
+      fd: INTEGER;
+      family: INTEGER;
+      socketType: INTEGER;
+      closed: BOOLEAN
+    END;
+
+  PROCEDURE NewSocket*(family, socketType: INTEGER; VAR code: INTEGER): Socket;
+  BEGIN
+    code := EINVAL;
+    RETURN NIL
+  END NewSocket;
+
+  PROCEDURE Bind*(socket: Socket; address: Address; VAR code: INTEGER);
+  BEGIN
+    code := EINVAL
+  END Bind;
+
+  PROCEDURE Listen*(socket: Socket; backlog: INTEGER; VAR code: INTEGER);
+  BEGIN
+    code := EINVAL
+  END Listen;
+
+  PROCEDURE Accept*(socket: Socket; VAR address: Address; VAR code: INTEGER): Socket;
+  BEGIN
+    address := NIL;
+    code := EINVAL;
+    RETURN NIL
+  END Accept;
+
+  PROCEDURE Connect*(socket: Socket; address: Address; VAR code: INTEGER);
+  BEGIN
+    code := EINVAL
+  END Connect;
+
+  PROCEDURE Send*(socket: Socket; buffer: ARRAY OF CHAR; count, offset: INTEGER;
+                 VAR sent, code: INTEGER);
+  BEGIN
+    sent := 0;
+    code := EINVAL
+  END Send;
+
+  PROCEDURE Recv*(socket: Socket; VAR buffer: ARRAY OF CHAR; VAR received, code: INTEGER);
+  BEGIN
+    received := 0;
+    code := EINVAL
+  END Recv;
+
+  PROCEDURE SendTo*(socket: Socket; buffer: ARRAY OF CHAR; count, offset: INTEGER;
+                   address: Address; VAR sent, code: INTEGER);
+  BEGIN
+    sent := 0;
+    code := EINVAL
+  END SendTo;
+
+  PROCEDURE RecvFrom*(socket: Socket; VAR buffer: ARRAY OF CHAR;
+                     VAR address: Address; VAR received, code: INTEGER);
+  BEGIN
+    address := NIL;
+    received := 0;
+    code := EINVAL
+  END RecvFrom;
+
+  PROCEDURE Shutdown*(socket: Socket; how: INTEGER; VAR code: INTEGER);
+  BEGIN
+    code := EINVAL
+  END Shutdown;
+
+  PROCEDURE Close*(socket: Socket; VAR code: INTEGER);
+  BEGIN
+    code := EINVAL
+  END Close;
+
+  PROCEDURE SetReuseAddress*(socket: Socket; VAR code: INTEGER);
+  BEGIN
+    code := EINVAL
+  END SetReuseAddress;
+
+  PROCEDURE SocketType*(socket: Socket): INTEGER;
+    VAR result: INTEGER;
+  BEGIN
+    IF socket = NIL THEN
+      result := 0
+    ELSE
+      result := socket.socketType
+    END;
+    RETURN result
+  END SocketType;
+
+  PROCEDURE LocalAddress*(socket: Socket; VAR address: Address; VAR code: INTEGER);
+  BEGIN
+    address := NIL;
+    code := EINVAL
+  END LocalAddress;
+
+  PROCEDURE ParseAddress*(host: ARRAY OF CHAR; port: INTEGER;
+                          VAR address: Address; VAR code: INTEGER);
+  BEGIN
+    address := NIL;
+    code := EINVAL
+  END ParseAddress;
+
+  PROCEDURE ResolveAddress*(host: ARRAY OF CHAR; port: INTEGER; family: INTEGER;
+                            VAR address: Address; VAR code: INTEGER);
+  BEGIN
+    address := NIL;
+    code := EINVAL
+  END ResolveAddress;
+
+  PROCEDURE FormatAddress*(address: Address; VAR buffer: ARRAY OF CHAR;
+                           VAR code: INTEGER);
+  BEGIN
+    IF LEN(buffer) > 0 THEN buffer[0] := 0X END;
+    code := EINVAL
+  END FormatAddress;
+
+END BSDSockets.

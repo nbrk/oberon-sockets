@@ -1,0 +1,17 @@
+# OBNC build artifacts
+.obnc/
+/libsockets.a
+
+# Test executables
+/AddressTest
+/LowLevelNegative
+/HighLevelAssertClose
+/HighLevelAssertConnect
+/TcpClient
+/TcpServer
+/UdpTest
+
+# Example executables
+/examples/TcpEchoClient
+/examples/TcpEchoServer
+/examples/UdpEcho

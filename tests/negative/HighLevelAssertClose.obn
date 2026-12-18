@@ -1,0 +1,10 @@
+MODULE HighLevelAssertClose;
+
+  IMPORT Sockets;
+
+  VAR socket: Sockets.Socket;
+
+BEGIN
+  Sockets.Close(NIL);
+  socket := Sockets.NewStream(123)
+END HighLevelAssertClose.

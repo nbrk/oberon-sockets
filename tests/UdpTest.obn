@@ -1,0 +1,106 @@
+MODULE UdpTest;
+
+  IMPORT Sockets, Out;
+
+  VAR failures: INTEGER;
+
+  PROCEDURE Expect(condition: BOOLEAN; message: ARRAY OF CHAR);
+  BEGIN
+    IF ~condition THEN
+      Out.String("FAIL: "); Out.String(message); Out.Ln;
+      INC(failures)
+    END
+  END Expect;
+
+  PROCEDURE AddressPort(address: Sockets.Address): INTEGER;
+    VAR text: ARRAY 80 OF CHAR; code, i, colon, port: INTEGER;
+  BEGIN
+    Sockets.FormatAddress(address, text, code);
+    ASSERT(code = 0);
+    colon := -1;
+    i := 0;
+    WHILE (i < LEN(text)) & (text[i] # 0X) DO
+      IF text[i] = ":" THEN colon := i END;
+      INC(i)
+    END;
+    ASSERT(colon >= 0);
+    port := 0;
+    i := colon + 1;
+    WHILE (i < LEN(text)) & (text[i] # 0X) &
+          (text[i] >= "0") & (text[i] <= "9") DO
+      port := port * 10 + (ORD(text[i]) - ORD("0"));
+      INC(i)
+    END;
+    RETURN port
+  END AddressPort;
+
+  PROCEDURE Run(family: INTEGER; addressText: ARRAY OF CHAR);
+    VAR
+      receiver, sender: Sockets.Socket;
+      bindAddress, receiverAddress, senderAddress, fromAddress, expectedAddress: Sockets.Address;
+      buffer: ARRAY 128 OF CHAR;
+      small: ARRAY 5 OF CHAR;
+      expectedText, fromText: ARRAY 80 OF CHAR;
+      code, count, i: INTEGER;
+  BEGIN
+    Sockets.ParseAddress(addressText, 0, bindAddress, code);
+    ASSERT(code = 0);
+    receiver := Sockets.NewDatagram(family);
+    IF receiver = NIL THEN
+      Out.String("UdpTest: network sockets unavailable; skipping"); Out.Ln
+    ELSE
+      Sockets.SetReuseAddress(receiver);
+      Sockets.Bind(receiver, bindAddress);
+      Sockets.LocalAddress(receiver, receiverAddress);
+      ASSERT(AddressPort(receiverAddress) > 0);
+
+      sender := Sockets.NewDatagram(family);
+      ASSERT(sender # NIL);
+
+      Sockets.SendTo(sender, "hello", 5, receiverAddress);
+      Sockets.LocalAddress(sender, senderAddress);
+      ASSERT(AddressPort(senderAddress) > 0);
+      count := Sockets.ReceiveFrom(receiver, buffer, fromAddress);
+      Expect(count = 5, "receive UDP datagram");
+      Expect((buffer[0] = "h") & (buffer[4] = "o"), "UDP payload bytes");
+      Sockets.ParseAddress(addressText, AddressPort(fromAddress), expectedAddress, code);
+      ASSERT(code = 0);
+      Sockets.FormatAddress(expectedAddress, expectedText, code);
+      ASSERT(code = 0);
+      Sockets.FormatAddress(fromAddress, fromText, code);
+      ASSERT(code = 0);
+      Expect(fromText = expectedText, "UDP sender address matches loopback");
+
+      (* Empty datagram. *)
+      Sockets.SendTo(sender, buffer, 0, receiverAddress);
+      count := Sockets.ReceiveFrom(receiver, buffer, fromAddress);
+      Expect((count = 0) & (fromAddress # NIL), "empty UDP datagram");
+
+      (* BSD datagram truncation semantics: receive into a small buffer. *)
+      i := 0;
+      WHILE i < 20 DO
+        buffer[i] := CHR(ORD("a") + i);
+        INC(i)
+      END;
+      Sockets.SendTo(sender, buffer, 20, receiverAddress);
+      count := Sockets.ReceiveFrom(receiver, small, fromAddress);
+      Expect(count = LEN(small), "UDP receive truncates to buffer size");
+      Expect(small[0] = "a", "truncated UDP payload starts correctly");
+
+      Sockets.Close(sender);
+      Sockets.Close(receiver)
+    END
+  END Run;
+
+BEGIN
+  failures := 0;
+  Run(Sockets.IPv4, "127.0.0.1");
+  Run(Sockets.IPv6, "::1");
+  IF failures = 0 THEN
+    Out.String("UdpTest: OK"); Out.Ln
+  ELSE
+    Out.String("UdpTest: "); Out.Int(failures, 0);
+    Out.String(" failure(s)"); Out.Ln
+  END;
+  ASSERT(failures = 0)
+END UdpTest.

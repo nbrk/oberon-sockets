@@ -1,0 +1,38 @@
+MODULE TcpEchoServer;
+
+  IMPORT Sockets, Out;
+
+  VAR listener: Sockets.Socket;
+
+  PROCEDURE Run(family: INTEGER; host: ARRAY OF CHAR);
+    VAR
+      connection: Sockets.Socket;
+      bindAddress, peerAddress: Sockets.Address;
+      buffer: ARRAY 1024 OF CHAR;
+      code, count: INTEGER;
+  BEGIN
+    Sockets.ParseAddress(host, 7000, bindAddress, code);
+    ASSERT(code = 0);
+    listener := Sockets.NewStream(family);
+    ASSERT(listener # NIL);
+    Sockets.SetReuseAddress(listener);
+    Sockets.Bind(listener, bindAddress);
+    Sockets.Listen(listener, 4);
+    Out.String("TCP echo server listening on port 7000"); Out.Ln;
+
+    REPEAT
+      connection := Sockets.Accept(listener, peerAddress);
+      IF connection # NIL THEN
+        count := Sockets.Receive(connection, buffer);
+        WHILE count > 0 DO
+          Sockets.Send(connection, buffer, count);
+          count := Sockets.Receive(connection, buffer)
+        END;
+        Sockets.Close(connection)
+      END
+    UNTIL FALSE
+  END Run;
+
+BEGIN
+  Run(Sockets.IPv4, "0.0.0.0")
+END TcpEchoServer.
