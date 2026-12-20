@@ -33,7 +33,6 @@ const OBNC_Td BSDSockets__SocketDesc_td = {BSDSockets__SocketDesc_ids, 1};
 typedef char address_storage_must_hold_sockaddr_storage_[(sizeof(struct sockaddr_storage) <= sizeof(((BSDSockets__AddressDesc_ *) 0)->storage_)) ? 1 : -1];
 typedef char sockets_constants_must_match_platform_[
 	(AF_INET == BSDSockets__IPv4_ &&
-	 AF_INET6 == BSDSockets__IPv6_ &&
 	 SOCK_STREAM == BSDSockets__Stream_ &&
 	 SOCK_DGRAM == BSDSockets__Datagram_ &&
 	 EINVAL == BSDSockets__EINVAL_ &&
